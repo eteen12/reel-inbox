@@ -148,7 +148,7 @@ export function buildApp(origin) {
     app.use("/authorize", rateLimit({ windowMs: 600000, limit: 15 }));
     app.use((req, res, next) => {
       if (req.path === "/.well-known/oauth-protected-resource")
-        req.url += "/mcp";
+        req.url = req.path + "/mcp" + req.url.slice(req.path.length);
       next();
     });
   }

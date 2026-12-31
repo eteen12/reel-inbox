@@ -29,7 +29,7 @@ test("Public MCP discovery and unauthenticated challenge use the external HTTPS 
         .end();
     });
   }
-  for (const suffix of ["", "/mcp"]) {
+  for (const suffix of ["", "/mcp", "?check=1"]) {
     const result = await get("/.well-known/oauth-protected-resource" + suffix);
     assert.equal(JSON.parse(result.body).resource, publicBase + "/mcp");
   }
