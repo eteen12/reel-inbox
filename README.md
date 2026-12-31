@@ -2,7 +2,7 @@
 
 Send an Instagram reel by DM and ask your AI assistant to find it later. Built by [Ethan Breitkreutz Gutiérrez](https://www.instagram.com/ebreitk.dev/).
 
-This is a self-hosted local pilot. The public repository contains the source code. It does not give you access to anyone’s inbox or a hosted MCP endpoint.
+The [project site](https://ebreitk-reels.vercel.app) lists the hosted connector URL. This repository also supports running a private instance. Each user must pair their own Instagram account.
 
 ## How it works
 
@@ -18,7 +18,7 @@ Use Node 24, npm and Docker. Keep the local database on loopback. Supabase devel
 4. Run `IG_WORKER=1 npm start` on one machine. Run `node pairing.js` in another terminal. Keep both running. For development without Instagram polling use `npm start`.
 5. Open [the pairing page](http://127.0.0.1:55743/) and send the displayed command from a separate account that follows the operator. Leave the page open until it confirms. Send a reel and run `npm run queue`. Polling can take five minutes.
 
-Desktop MCP clients with dynamic registration and local OAuth callbacks can connect to `http://127.0.0.1:55741/mcp` directly. Cloud clients cannot reach localhost. Keep credentials in the ignored local directory private. Never expose the development ports publicly.
+Desktop MCP clients with dynamic registration and local OAuth callbacks can connect to `http://127.0.0.1:55741/mcp` directly. Cloud clients need a public HTTPS endpoint. The local setup below stays on loopback by default. Keep credentials in the ignored local directory private. Never expose the development ports publicly.
 
 ## Tools
 
@@ -32,3 +32,12 @@ Message the operator with `INBOX DELETE` to erase your queue and revoke access. 
 ## License
 
 The code is available under the [ISC license](LICENSE). The personal photo, name and branding are excluded from the code license. Replace them in your own deployment. Inter is distributed under the SIL Open Font License.
+
+
+## Hosted deployment
+
+The Vercel site consists of static pages and a small HTTPS relay. Build with `node deploy/build.mjs OUTPUT_DIRECTORY` in an existing, empty directory and copy `deploy/api` and `deploy/vercel.json` beside the generated HTML. Deploy only that bundle. Set your domain in the build script and auth module when hosting a fork.
+
+The optional origin listener requires `REEL_RELAY_IP` and a private certificate authority with separate server and client certificates. Keep keys outside Git. The origin reads `.local/relay/{server.key,server.crt,ca.crt}`. The relay uses sensitive production variables `REEL_HOST` (public hostname) and `REEL_ORIGIN` (JSON with hostname, ca, cert and key for the client). The server certificate must cover the internal TLS name used in the relay. Only the mutual TLS listener on port 8443 needs to be reachable. Never publish Postgres or the local pairing helper.
+
+Run `node deploy/smoke.mjs` on the origin to check discovery, authentication and tool calls with a temporary test inbox. It does not test Instagram delivery.

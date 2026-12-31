@@ -1,6 +1,6 @@
 import { graph } from "./composio.js";
 import { db, one, hash } from "./db.js";
-import { pending, pair, base } from "./auth.js";
+import { pending, pair, base, publicBase } from "./auth.js";
 export function links(m) {
   const found = new Set();
   for (const text of [
@@ -67,8 +67,8 @@ export async function handle(m, api = graph) {
         );
       } else if (!action) {
         await reply(
-          "Reel Inbox is in private local testing. On the configured computer, add " +
-            base +
+          "Add this URL to your AI app as an MCP connector: " +
+            (process.env.REEL_RELAY_IP ? publicBase : base) +
             "/mcp as a connector. DM the INBOX code shown there. After pairing, shared Instagram links are saved until you send INBOX DELETE.",
         );
       } else if (pair(action, sender)) {

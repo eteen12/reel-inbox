@@ -12,6 +12,7 @@ export const base =
   process.env.REEL_TEST === "1"
     ? "http://127.0.0.1:55742"
     : "http://127.0.0.1:55741";
+export const publicBase = "https://ebreitk-reels.vercel.app";
 const waiting = new Map(),
   codes = new Map();
 function temporary(map, key, value, ms) {
@@ -30,7 +31,7 @@ export function pair(pin, sender) {
   return true;
 }
 function check(resource) {
-  if (resource && resource.href !== base + "/mcp")
+  if (resource && ![base + "/mcp", publicBase + "/mcp"].includes(resource.href))
     throw new InvalidRequestError("Wrong resource");
 }
 async function issue(client, sender) {
@@ -53,13 +54,22 @@ export const provider = {
       for (const uri of c.redirect_uris) {
         const u = new URL(uri);
         if (
+          [
+            "https://claude.ai/api/mcp/auth_callback",
+            "https://claude.com/api/mcp/auth_callback",
+            "https://chatgpt.com/connector_platform_oauth_redirect",
+          ].includes(uri) ||
+          /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]+$/.test(uri)
+        )
+          continue;
+        if (
           !["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) ||
           u.protocol !== "http:" ||
           u.username ||
           u.password ||
           u.hash
         )
-          throw new InvalidRequestError("Local callbacks only");
+          throw new InvalidRequestError("Unsupported callback URL");
       }
       await db.query("insert into inbox.clients values ($1,$2)", [
         c.client_id,
@@ -132,12 +142,12 @@ export const provider = {
     ]);
   },
 };
-export function setup(app) {
+export function setup(app, issuer = base) {
   app.use(
     mcpAuthRouter({
       provider,
-      issuerUrl: new URL(base),
-      resourceServerUrl: new URL(base + "/mcp"),
+      issuerUrl: new URL(issuer),
+      resourceServerUrl: new URL(issuer + "/mcp"),
     }),
   );
   app.post("/pair", (req, res) => {

@@ -1,3 +1,7 @@
+import { createServer } from "node:https";
+import { readFileSync } from "node:fs";
+import { rateLimit } from "express-rate-limit";
+import { publicBase } from "./auth.js";
 import { policyPage } from "./views.js";
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -128,57 +132,79 @@ function tools(sender) {
   );
   return server;
 }
-export const app = express();
-app.use((req, res, next) => {
-  if (
-    req.headers.host !== new URL(base).host ||
-    (req.headers.origin &&
-      req.headers.origin !== base &&
-      !(
-        req.method === "GET" &&
-        req.path === "/authorize" &&
-        req.headers.origin === "http://127.0.0.1:55743"
-      ))
-  )
-    return res.sendStatus(403);
-  next();
-});
-app.use(express.json({ limit: "100kb" }));
-setup(app);
-app.get("/privacy", (req, res) =>
-  res
-    .set(
-      "Content-Security-Policy",
-      "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'",
-    )
-    .send(policyPage()),
-);
-app.get("/", (req, res) =>
-  res.send(
-    "Reel Inbox · Add http://127.0.0.1:55741/mcp to your local MCP client.",
-  ),
-);
-app.post(
-  "/mcp",
-  requireBearerAuth({
-    verifier: provider,
-    resourceMetadataUrl: base + "/.well-known/oauth-protected-resource/mcp",
-  }),
-  async (req, res) => {
-    const server = tools(req.auth.extra.sender);
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
+export const app = buildApp(base);
+export function buildApp(origin) {
+  const app = express();
+  if (origin === publicBase) {
+    app.set("trust proxy", 1);
+    app.use(
+      rateLimit({
+        windowMs: 60000,
+        limit: 160,
+        standardHeaders: true,
+        legacyHeaders: false,
+      }),
+    );
+    app.use("/authorize", rateLimit({ windowMs: 600000, limit: 15 }));
+    app.use((req, res, next) => {
+      if (req.path === "/.well-known/oauth-protected-resource")
+        req.url += "/mcp";
+      next();
     });
-    res.on("close", () => server.close());
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
-  },
-);
-app.all("/mcp", (req, res) => res.sendStatus(405));
-app.use((err, req, res, next) => {
-  if (!res.headersSent) res.sendStatus(500);
-});
+  }
+  app.use((req, res, next) => {
+    if (
+      req.headers.host !== new URL(origin).host ||
+      (req.headers.origin &&
+        req.headers.origin !== origin &&
+        !(
+          origin === base &&
+          req.method === "GET" &&
+          req.path === "/authorize" &&
+          req.headers.origin === "http://127.0.0.1:55743"
+        ))
+    )
+      return res.sendStatus(403);
+    next();
+  });
+  app.use(express.json({ limit: "100kb" }));
+  setup(app, origin);
+  app.get("/privacy", (req, res) =>
+    res
+      .set(
+        "Content-Security-Policy",
+        "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      )
+      .send(policyPage()),
+  );
+  app.get("/", (req, res) =>
+    res.send(
+      "Reel Inbox · Add http://127.0.0.1:55741/mcp to your local MCP client.",
+    ),
+  );
+  app.post(
+    "/mcp",
+    requireBearerAuth({
+      verifier: provider,
+      resourceMetadataUrl: origin + "/.well-known/oauth-protected-resource/mcp",
+    }),
+    async (req, res) => {
+      const server = tools(req.auth.extra.sender);
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      res.on("close", () => server.close());
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    },
+  );
+  app.all("/mcp", (req, res) => res.sendStatus(405));
+  app.use((err, req, res, next) => {
+    if (!res.headersSent) res.sendStatus(500);
+  });
+  return app;
+}
 async function worker() {
   const checkpoint = await one(
     "insert into inbox.sync_state(synced_at) values(now()) on conflict(id) do update set id=true returning synced_at",
@@ -217,5 +243,19 @@ async function worker() {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   await db.query("select 1 from inbox.people limit 1");
   app.listen(55741, "127.0.0.1", () => console.log(base + "/mcp"));
+  if (process.env.REEL_RELAY_IP) {
+    const read = (name) => readFileSync(".local/relay/" + name);
+    createServer(
+      {
+        key: read("server.key"),
+        cert: read("server.crt"),
+        ca: read("ca.crt"),
+        requestCert: true,
+        rejectUnauthorized: true,
+        minVersion: "TLSv1.2",
+      },
+      buildApp(publicBase),
+    ).listen(8443, process.env.REEL_RELAY_IP);
+  }
   if (process.env.IG_WORKER === "1") worker();
 }

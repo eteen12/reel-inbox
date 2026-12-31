@@ -6,6 +6,8 @@ Effective December 30, 2026
 
 Reel Inbox uses Composio to check recent Instagram DMs to @ebreitk.dev for links and commands, verify that you follow the account, and send setup links and replies. Messages go to a real Instagram inbox that I can read. Please keep sensitive information out of your DMs.
 
+The website and MCP endpoint run on Vercel. Vercel forwards connection requests and tool calls to our server. Your Instagram login stays with Instagram.
+
 ## What gets saved
 
 Once you pair, the server stores your Instagram sender ID, shared Instagram links, timestamps, processing status and authentication records. It keeps hashed message IDs for about two days to avoid duplicates. It does not archive full conversations or videos.
